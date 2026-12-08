@@ -1,12 +1,31 @@
 import { useEffect, useState } from "react";
-import { v4 as uuidv4 } from "uuid";
-import { Config, FRAuth } from "@forgerock/javascript-sdk";
+import { v4 as uuid } from "uuid";
+import { journey } from "@forgerock/journey-client";
+import { WebAuthn, WebAuthnStepType } from "@forgerock/journey-client/webauthn";
 
+import LoginStart from "./stages/login/LoginStart";
 import LoginEmail from "./stages/login/LoginEmail";
 import LoginPassword from "./stages/login/LoginPassword";
 import LoginEmailOTP from "./stages/login/LoginEmailOTP";
+import LoginSocial from "./stages/login/LoginSocial";
+import LoginSuccess from "./stages/login/LoginSuccess";
+import PasskeyRegistration from "./stages/login/PasskeyRegistration";
+import PasskeyRegistered from "./stages/login/PasskeyRegistered";
+import PasskeyNotRegistered from "./stages/login/PasskeyNotRegistered";
 
-const StageHandlers = { LoginEmail, LoginPassword, LoginEmailOTP };
+let journeyClient = null;
+
+const StageHandlers = {
+  LoginStart,
+  LoginEmail,
+  LoginPassword,
+  LoginEmailOTP,
+  LoginSocial,
+  LoginSuccess,
+  PasskeyRegistration,
+  PasskeyRegistered,
+  PasskeyNotRegistered,
+};
 const FATAL = "Fatal";
 
 const DEFAULT_WELLKNOWN =
@@ -18,42 +37,91 @@ export default function App() {
 
   const [showSettings, setShowSettings] = useState(false);
   const [wellknownUrl, setWellknownUrl] = useState(
-    () => localStorage.getItem("wellknownUrl") || DEFAULT_WELLKNOWN
+    () => localStorage.getItem("wellknownUrl") || DEFAULT_WELLKNOWN,
   );
 
-  const url = new URL(document.location);
-  const urlParams = url.searchParams;
+  // const url = new URL(document.location);
+  // const urlParams = url.searchParams;
 
   function getRootTransactionId() {
-    return uuidv4();
+    const urlParams = new URLSearchParams(window.location.search);
+    return urlParams.get("transactionId")
+      ? urlParams.get("transactionId")
+      : uuid();
   }
 
   const rootTransactionId = getRootTransactionId();
   let authRequestNumber = 0;
 
+  const transactionIdMiddleware = (req, _action, next) => {
+    authRequestNumber += 1;
+    req.headers.append(
+      "x-forgerock-transactionid",
+      `${rootTransactionId}-request-${authRequestNumber}`,
+    );
+    next();
+  };
+
+  const forwardedKeys = new Set([
+    "goto",
+    "gotoOnFail",
+    "authIndexType",
+    "authIndexValue",
+    "suspendedId",
+    "noSession",
+    "ForceAuth",
+    "locale",
+  ]);
+
+  const inboundParams = new URLSearchParams(window.location.search);
+
+  const forwardInboundParams = (req, action, next) => {
+    if (action.type === "JOURNEY_START" || action.type === "JOURNEY_NEXT") {
+      for (const key of forwardedKeys) {
+        const values = inboundParams.getAll(key);
+        if (!values.length) continue;
+
+        // Replace any SDK-generated value, then preserve duplicates.
+        req.url.searchParams.delete(key);
+        for (const value of values) {
+          req.url.searchParams.append(key, value);
+        }
+      }
+    }
+
+    next();
+  };
+
+  const googleIdTokenMiddleware = (req, _action, next) => {
+    // Set by the Google Identity Services callback in public/index.html.
+    // Read per-request so a token that arrives mid-journey is still picked up.
+    const googleIdToken = window.googleIdToken;
+    if (googleIdToken) {
+      req.headers.append("x-id-token", googleIdToken);
+    }
+    next();
+  };
+
   // Initialize ForgeRock whenever well-known URL changes
   useEffect(() => {
     async function initConfigAndStart() {
       try {
-        await Config.setAsync({
-          serverConfig: { wellknown: wellknownUrl },
-          middleware: [
-            (req, action, next) => {
-              if (req.init.headers) {
-                // increment the request number
-                authRequestNumber++;
-                console.log("req", JSON.stringify(req));
-                // Set a transaction ID that should identify this request of this auth session of this tree in logs
-
-                req.init.headers.append(
-                  "x-forgerock-transactionid",
-                  `${rootTransactionId}-request-${authRequestNumber}`
-                );
-                req.url.search = urlParams;
-              }
+        journeyClient = await journey({
+          logger: {
+            level: "warn",
+          },
+          config: {
+            serverConfig: {
+              wellknown: DEFAULT_WELLKNOWN,
             },
+          },
+          requestMiddleware: [
+            transactionIdMiddleware,
+            forwardInboundParams,
+            googleIdTokenMiddleware,
           ],
         });
+
         startJourney();
       } catch (err) {
         handleFatalError(err);
@@ -64,8 +132,27 @@ export default function App() {
 
   async function startJourney() {
     try {
-      const firstStep = await FRAuth.next();
-      handleStep(firstStep);
+      const params = new URLSearchParams(window.location.search);
+      const isIdpReturn =
+        (params.has("code") && params.has("state")) ||
+        params.has("form_post_entry");
+
+      const nextStep = isIdpReturn
+        ? await journeyClient.resume(window.location.href, {
+            journey: "BCOM - Login",
+          })
+        : await journeyClient.start({ journey: "BCOM - Login" });
+
+      handleStep(nextStep);
+    } catch (err) {
+      handleFatalError(err);
+    }
+  }
+
+  async function handleRedirect(currentStep) {
+    try {
+      // Saves the step so resume() can continue it after the IdP returns.
+      await journeyClient.redirect(currentStep);
     } catch (err) {
       handleFatalError(err);
     }
@@ -74,9 +161,9 @@ export default function App() {
   function handleStep(nextStep) {
     setStep(nextStep);
     if (nextStep.type === "LoginSuccess") {
-      const successUrl = nextStep.payload.successUrl;
+      // const successUrl = nextStep.payload.successUrl;
       //alert(successUrl);
-      window.location.replace(successUrl);
+      // window.location.replace(successUrl);
       setActiveStageName("LoginSuccess");
       return;
     }
@@ -86,7 +173,7 @@ export default function App() {
 
   async function handleNext() {
     try {
-      const next = await FRAuth.next(step);
+      const next = await journeyClient.next(step);
       handleStep(next);
     } catch (err) {
       handleFatalError(err);
@@ -140,7 +227,11 @@ export default function App() {
 
       <div className="panel">
         {ActiveStage ? (
-          <ActiveStage step={step} onNext={handleNext} />
+          <ActiveStage
+            step={step}
+            onNext={handleNext}
+            onRedirect={handleRedirect}
+          />
         ) : (
           <div>Loading…</div>
         )}

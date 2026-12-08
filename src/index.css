@@ -32,6 +32,12 @@ code {
   min-width: 200px;
 }
 
+/* 250px field (input + button) + 40px form padding */
+.panel .login-start-form {
+  max-width: 290px;
+  min-width: 290px;
+}
+
 .panel .panel-button-row {
   display: flex;
    flex-direction: column;
@@ -157,9 +163,58 @@ code {
   cursor: pointer;
 }
 
+.action-button {
+  background-color: #034891;
+  border: none;
+  color: white;
+  font-weight: bold;
+  width: 300px;
+  font-size: small;
+  cursor: pointer;
+}
+
 .otp-row {
   padding-left: 0px;
   padding-right: 0px;
+}
+
+.social-divider {
+  margin-top: 8px;
+  font-size: small;
+  text-align: center;
+  color: rgb(0, 0, 86);
+}
+
+.social-button-row {
+  display: flex;
+  flex-direction: row;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.social-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: white;
+  border: 2px solid #034891;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.social-button:hover {
+  background-color: #eef3fb;
+  border-color: #026ad8;
+}
+
+.social-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .settings-button {

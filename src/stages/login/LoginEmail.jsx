@@ -1,12 +1,57 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function LoginEmail({ step, onNext }) {
   const emailCallback = step.getCallbackOfType("StringAttributeInputCallback");
+  const actionCallback = step.getCallbackOfType("ChoiceCallback");
   const stageMetadata = step
     .getCallbackOfType("MetadataCallback")
     .getOutputByName("data");
 
   const [email, setEmail] = useState("");
+
+  function handleGoogleCredential(response) {
+    // Picked up per-request by googleIdTokenMiddleware and sent as x-id-token
+    window.googleIdToken = response.credential;
+    // Tell the journey this submission is a One Tap sign-in, then submit now
+    actionCallback.setChoiceValue("ONETAP");
+    onNext();
+  }
+
+  // Values emitted by the journey in the MetadataCallback
+  const clientId = stageMetadata?.oneTap?.clientId;
+  const nonce = stageMetadata?.oneTap?.nonce;
+
+  useEffect(() => {
+    if (!clientId || !nonce) return; // journey didn't send One Tap config
+    let disposed = false;
+
+    function init() {
+      if (disposed || !window.google?.accounts?.id) return;
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        nonce,
+        callback: handleGoogleCredential,
+      });
+      window.google.accounts.id.prompt();
+    }
+
+    if (window.google?.accounts?.id) {
+      // Library already loaded (e.g. second visit to this stage)
+      init();
+    } else {
+      // Script is loaded async from public/index.html; GSI calls this
+      // global when it's ready.
+      window.onGoogleLibraryLoad = init;
+      // In case it finished loading between the check and the assignment
+      if (window.google?.accounts?.id) init();
+    }
+
+    return () => {
+      // Dismiss the prompt if the user advances to another stage
+      disposed = true;
+      window.google?.accounts?.id?.cancel();
+    };
+  }, [clientId, nonce]);
 
   function handleSubmit(e) {
     e.preventDefault(); // prevent page reload
@@ -30,6 +75,7 @@ export default function LoginEmail({ step, onNext }) {
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
+          autoComplete="webauthn"
         />
 
         <button
