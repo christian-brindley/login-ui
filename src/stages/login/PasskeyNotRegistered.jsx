@@ -1,5 +1,3 @@
-import { useState } from "react";
-
 export default function PasskeyNotRegistered({ step, onNext }) {
   async function handleSubmit(e) {
     onNext();

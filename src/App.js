@@ -1,7 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { v4 as uuid } from "uuid";
 import { journey } from "@forgerock/journey-client";
-import { WebAuthn, WebAuthnStepType } from "@forgerock/journey-client/webauthn";
 
 import LoginStart from "./stages/login/LoginStart";
 import LoginEmail from "./stages/login/LoginEmail";
@@ -50,32 +49,42 @@ export default function App() {
       : uuid();
   }
 
-  const rootTransactionId = getRootTransactionId();
-  let authRequestNumber = 0;
+  const rootTransactionId = useMemo(getRootTransactionId, []);
+  const authRequestNumber = useRef(0);
 
-  const transactionIdMiddleware = (req, _action, next) => {
-    authRequestNumber += 1;
-    req.headers.append(
-      "x-forgerock-transactionid",
-      `${rootTransactionId}-request-${authRequestNumber}`,
-    );
-    next();
-  };
+  const transactionIdMiddleware = useCallback(
+    (req, _action, next) => {
+      authRequestNumber.current += 1;
+      req.headers.append(
+        "x-forgerock-transactionid",
+        `${rootTransactionId}-request-${authRequestNumber.current}`,
+      );
+      next();
+    },
+    [rootTransactionId],
+  );
 
-  const forwardedKeys = new Set([
-    "goto",
-    "gotoOnFail",
-    "authIndexType",
-    "authIndexValue",
-    "suspendedId",
-    "noSession",
-    "ForceAuth",
-    "locale",
-  ]);
+  const forwardedKeys = useMemo(
+    () =>
+      new Set([
+        "goto",
+        "gotoOnFail",
+        "authIndexType",
+        "authIndexValue",
+        "suspendedId",
+        "noSession",
+        "ForceAuth",
+        "locale",
+      ]),
+    [],
+  );
 
-  const inboundParams = new URLSearchParams(window.location.search);
+  const inboundParams = useMemo(
+    () => new URLSearchParams(window.location.search),
+    [],
+  );
 
-  const forwardInboundParams = (req, action, next) => {
+  const forwardInboundParams = useCallback((req, action, next) => {
     if (action.type === "JOURNEY_START" || action.type === "JOURNEY_NEXT") {
       for (const key of forwardedKeys) {
         const values = inboundParams.getAll(key);
@@ -90,9 +99,9 @@ export default function App() {
     }
 
     next();
-  };
+  }, [forwardedKeys, inboundParams]);
 
-  const googleIdTokenMiddleware = (req, _action, next) => {
+  const googleIdTokenMiddleware = useCallback((req, _action, next) => {
     // Set by the Google Identity Services callback in public/index.html.
     // Read per-request so a token that arrives mid-journey is still picked up.
     const googleIdToken = window.googleIdToken;
@@ -100,7 +109,7 @@ export default function App() {
       req.headers.append("x-id-token", googleIdToken);
     }
     next();
-  };
+  }, []);
 
   // Initialize ForgeRock whenever well-known URL changes
   useEffect(() => {
@@ -122,32 +131,35 @@ export default function App() {
           ],
         });
 
-        startJourney();
+        const params = new URLSearchParams(window.location.search);
+        const isIdpReturn =
+          (params.has("code") && params.has("state")) ||
+          params.has("form_post_entry");
+
+        const nextStep = isIdpReturn
+          ? await journeyClient.resume(window.location.href, {
+              journey: "BCOM - Login",
+            })
+          : await journeyClient.start({ journey: "BCOM - Login" });
+
+        setStep(nextStep);
+        setActiveStageName(
+          nextStep.type === "LoginSuccess"
+            ? "LoginSuccess"
+            : nextStep.getStage(),
+        );
       } catch (err) {
-        handleFatalError(err);
+        console.error("Fatal error", err);
+        setActiveStageName(FATAL);
       }
     }
     initConfigAndStart();
-  }, [wellknownUrl]);
-
-  async function startJourney() {
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const isIdpReturn =
-        (params.has("code") && params.has("state")) ||
-        params.has("form_post_entry");
-
-      const nextStep = isIdpReturn
-        ? await journeyClient.resume(window.location.href, {
-            journey: "BCOM - Login",
-          })
-        : await journeyClient.start({ journey: "BCOM - Login" });
-
-      handleStep(nextStep);
-    } catch (err) {
-      handleFatalError(err);
-    }
-  }
+  }, [
+    forwardInboundParams,
+    googleIdTokenMiddleware,
+    transactionIdMiddleware,
+    wellknownUrl,
+  ]);
 
   async function handleRedirect(currentStep) {
     try {

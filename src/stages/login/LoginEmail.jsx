@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export default function LoginEmail({ step, onNext }) {
   const emailCallback = step.getCallbackOfType("StringAttributeInputCallback");
@@ -9,13 +9,16 @@ export default function LoginEmail({ step, onNext }) {
 
   const [email, setEmail] = useState("");
 
-  function handleGoogleCredential(response) {
-    // Picked up per-request by googleIdTokenMiddleware and sent as x-id-token
-    window.googleIdToken = response.credential;
-    // Tell the journey this submission is a One Tap sign-in, then submit now
-    actionCallback.setChoiceValue("ONETAP");
-    onNext();
-  }
+  const handleGoogleCredential = useCallback(
+    (response) => {
+      // Picked up per-request by googleIdTokenMiddleware and sent as x-id-token
+      window.googleIdToken = response.credential;
+      // Tell the journey this submission is a One Tap sign-in, then submit now
+      actionCallback.setChoiceValue("ONETAP");
+      onNext();
+    },
+    [actionCallback, onNext],
+  );
 
   // Values emitted by the journey in the MetadataCallback
   const clientId = stageMetadata?.oneTap?.clientId;
@@ -51,7 +54,7 @@ export default function LoginEmail({ step, onNext }) {
       disposed = true;
       window.google?.accounts?.id?.cancel();
     };
-  }, [clientId, nonce]);
+  }, [clientId, handleGoogleCredential, nonce]);
 
   function handleSubmit(e) {
     e.preventDefault(); // prevent page reload

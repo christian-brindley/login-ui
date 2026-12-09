@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { WebAuthn, WebAuthnStepType } from "@forgerock/journey-client/webauthn";
+import { WebAuthn } from "@forgerock/journey-client/webauthn";
 
 export default function PasskeyRegistration({ step, onNext }) {
   // const emailCallback = step.getCallbackOfType("StringAttributeInputCallback");
@@ -7,7 +6,6 @@ export default function PasskeyRegistration({ step, onNext }) {
   //   .getCallbackOfType("MetadataCallback")
   //   .getOutputByName("data");
 
-  const [email, setEmail] = useState("");
 
   async function handleSubmit(e) {
     e.preventDefault(); // prevent page reload
