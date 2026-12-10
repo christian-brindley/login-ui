@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 export default function LoginEmail({ step, onNext }) {
   const emailCallback = step.getCallbackOfType("StringAttributeInputCallback");
   const actionCallback = step.getCallbackOfType("ChoiceCallback");
+  const idpCallback = step.getCallbackOfType("IdPCallback");
   const stageMetadata = step
     .getCallbackOfType("MetadataCallback")
     .getOutputByName("data");
@@ -20,9 +21,8 @@ export default function LoginEmail({ step, onNext }) {
     [actionCallback, onNext],
   );
 
-  // Values emitted by the journey in the MetadataCallback
   const clientId = stageMetadata?.oneTap?.clientId;
-  const nonce = stageMetadata?.oneTap?.nonce;
+  const nonce = idpCallback.getOutputByName("nonce");
 
   useEffect(() => {
     if (!clientId || !nonce) return; // journey didn't send One Tap config
@@ -66,7 +66,10 @@ export default function LoginEmail({ step, onNext }) {
     <form onSubmit={handleSubmit}>
       <div className="panel-header">
         <div className="panel-title">{step.getHeader()}</div>
-        <div className="panel-description">{step.getDescription()}</div>
+        <div className="panel-description">
+          We have sent a code to {stageMetadata.emailAddress}. Please enter it
+          here.
+        </div>
       </div>
       <div className="input-with-action">
         <input

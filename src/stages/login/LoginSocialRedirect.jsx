@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 
-export default function LoginSocial({ step, onRedirect }) {
+export default function LoginSocialRedirect({ step, onRedirect }) {
   const redirectStarted = useRef(false);
 
   useEffect(() => {

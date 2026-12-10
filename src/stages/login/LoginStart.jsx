@@ -46,7 +46,7 @@ function FacebookIcon() {
   );
 }
 
-export default function LoginEmail({ step, onNext }) {
+export default function LoginStart({ step, onNext }) {
   const emailCallback = step.getCallbackOfType("StringAttributeInputCallback");
   const actionCallback = step.getCallbackOfType("ChoiceCallback");
   const stageMetadata = step

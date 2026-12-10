@@ -108,7 +108,10 @@ export default function LoginEmailOTP({ step, onNext }) {
     <form onSubmit={handleSubmit}>
       <div className="panel-header">
         <div className="panel-title">{step.getHeader()}</div>
-        <div className="panel-description">{step.getDescription()}</div>
+        <div className="panel-description">
+          Please enter the code we have just sent to{" "}
+          {stageMetadata.emailAddress}.
+        </div>
       </div>
 
       <div className="field-row otp-row">

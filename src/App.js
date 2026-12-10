@@ -6,7 +6,8 @@ import LoginStart from "./stages/login/LoginStart";
 import LoginEmail from "./stages/login/LoginEmail";
 import LoginPassword from "./stages/login/LoginPassword";
 import LoginEmailOTP from "./stages/login/LoginEmailOTP";
-import LoginSocial from "./stages/login/LoginSocial";
+import LoginSocialRedirect from "./stages/login/LoginSocialRedirect";
+import LoginSocialOneTap from "./stages/login/LoginSocialOneTap";
 import LoginSuccess from "./stages/login/LoginSuccess";
 import PasskeyRegistration from "./stages/login/PasskeyRegistration";
 import PasskeyRegistered from "./stages/login/PasskeyRegistered";
@@ -19,7 +20,8 @@ const StageHandlers = {
   LoginEmail,
   LoginPassword,
   LoginEmailOTP,
-  LoginSocial,
+  LoginSocialRedirect,
+  LoginSocialOneTap,
   LoginSuccess,
   PasskeyRegistration,
   PasskeyRegistered,
@@ -84,22 +86,25 @@ export default function App() {
     [],
   );
 
-  const forwardInboundParams = useCallback((req, action, next) => {
-    if (action.type === "JOURNEY_START" || action.type === "JOURNEY_NEXT") {
-      for (const key of forwardedKeys) {
-        const values = inboundParams.getAll(key);
-        if (!values.length) continue;
+  const forwardInboundParams = useCallback(
+    (req, action, next) => {
+      if (action.type === "JOURNEY_START" || action.type === "JOURNEY_NEXT") {
+        for (const key of forwardedKeys) {
+          const values = inboundParams.getAll(key);
+          if (!values.length) continue;
 
-        // Replace any SDK-generated value, then preserve duplicates.
-        req.url.searchParams.delete(key);
-        for (const value of values) {
-          req.url.searchParams.append(key, value);
+          // Replace any SDK-generated value, then preserve duplicates.
+          req.url.searchParams.delete(key);
+          for (const value of values) {
+            req.url.searchParams.append(key, value);
+          }
         }
       }
-    }
 
-    next();
-  }, [forwardedKeys, inboundParams]);
+      next();
+    },
+    [forwardedKeys, inboundParams],
+  );
 
   const googleIdTokenMiddleware = useCallback((req, _action, next) => {
     // Set by the Google Identity Services callback in public/index.html.
@@ -138,9 +143,9 @@ export default function App() {
 
         const nextStep = isIdpReturn
           ? await journeyClient.resume(window.location.href, {
-              journey: "BCOM - Login",
+              journey: "bcom-login",
             })
-          : await journeyClient.start({ journey: "BCOM - Login" });
+          : await journeyClient.start({ journey: "bcom-login" });
 
         setStep(nextStep);
         setActiveStageName(
